@@ -1,0 +1,86 @@
+/// Every day from July to September 2026.
+table DimDate
+	lineageTag: c01c90d9-6119-5374-9bb3-d90884ccb7f4
+	dataCategory: Time
+
+	column Date
+		dataType: dateTime
+		isKey
+		formatString: dd mmm yyyy
+		lineageTag: 14f3786b-4ec5-5c79-bd1e-1dc3b34012de
+		summarizeBy: none
+		sourceColumn: date
+
+		annotation SummarizationSetBy = User
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column 'Month No'
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: 8a06ca7d-965b-53fa-90a0-3d388ae298fa
+		summarizeBy: none
+		sourceColumn: month_no
+
+		annotation SummarizationSetBy = User
+
+	column Month
+		dataType: string
+		lineageTag: ec02211f-e727-52d6-882b-010a55652ee7
+		summarizeBy: none
+		sourceColumn: month
+		sortByColumn: 'Month No'
+
+		annotation SummarizationSetBy = User
+
+	column 'Week Starting'
+		dataType: dateTime
+		formatString: dd mmm yyyy
+		lineageTag: 331fd4e1-9064-5cf6-a59a-037eadaa9044
+		summarizeBy: none
+		sourceColumn: week_start
+
+		annotation SummarizationSetBy = User
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column 'Weekday No'
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: acf3eb11-184e-5b21-bfb1-7989a0173d7d
+		summarizeBy: none
+		sourceColumn: weekday_no
+
+		annotation SummarizationSetBy = User
+
+	column Weekday
+		dataType: string
+		lineageTag: 96a4dc16-9ea0-5d25-8694-c33fecb0f343
+		summarizeBy: none
+		sourceColumn: weekday
+		sortByColumn: 'Weekday No'
+
+		annotation SummarizationSetBy = User
+
+	partition DimDate = m
+		mode: import
+		source =
+				let
+					Source = Csv.Document(File.Contents(DataFolder & "\dim_date.csv"), [Delimiter = ",", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),
+					Headers = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
+					Blanks = Table.ReplaceValue(Headers, "", null, Replacer.ReplaceValue, Table.ColumnNames(Headers)),
+					Typed = Table.TransformColumnTypes(Blanks, {
+						{"date", type date},
+						{"month_no", Int64.Type},
+						{"month", type text},
+						{"week_start", type date},
+						{"weekday_no", Int64.Type},
+						{"weekday", type text}
+					}, "en-US")
+				in
+					Typed
+
+	annotation PBI_ResultType = Table
+

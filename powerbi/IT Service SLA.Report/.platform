@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Report",
+    "displayName": "IT Service SLA"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "28d082f9-8fc8-5e05-86e4-c6282478cc11"
+  }
+}

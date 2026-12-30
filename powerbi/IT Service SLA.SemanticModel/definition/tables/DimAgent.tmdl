@@ -1,0 +1,37 @@
+/// Support agents.
+table DimAgent
+	lineageTag: 55205ac8-6a9a-5177-a09c-c697dd6a6129
+
+	column Agent
+		dataType: string
+		isKey
+		lineageTag: 4f8f2884-e748-542f-8612-385748025b2c
+		summarizeBy: none
+		sourceColumn: agent_id
+
+		annotation SummarizationSetBy = User
+
+	column 'Agent Team'
+		dataType: string
+		lineageTag: 7b94f2e9-4c66-51c3-9244-92319e4b96da
+		summarizeBy: none
+		sourceColumn: agent_team
+
+		annotation SummarizationSetBy = User
+
+	partition DimAgent = m
+		mode: import
+		source =
+				let
+					Source = Csv.Document(File.Contents(DataFolder & "\dim_agent.csv"), [Delimiter = ",", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),
+					Headers = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
+					Blanks = Table.ReplaceValue(Headers, "", null, Replacer.ReplaceValue, Table.ColumnNames(Headers)),
+					Typed = Table.TransformColumnTypes(Blanks, {
+						{"agent_id", type text},
+						{"agent_team", type text}
+					}, "en-US")
+				in
+					Typed
+
+	annotation PBI_ResultType = Table
+

@@ -1,0 +1,5 @@
+/// Folder that holds the five CSV files. Change this if you move the project.
+expression DataFolder = "E:\CS PROJECTS\GitHub\Aditya2k5here\it-service-sla\data\model" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	lineageTag: f4332586-3f5c-5c41-ab21-61a1ea081300
+
+	annotation PBI_ResultType = Text

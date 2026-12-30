@@ -1,0 +1,407 @@
+/// One row per ticket. Built in SQL from v_tickets.
+table FactTickets
+	lineageTag: 0074e66d-2b72-51f3-ac40-2b2f15f69e26
+
+	/// Tickets created in the selected period.
+	measure 'Total Tickets' = COUNTROWS ( FactTickets )
+		formatString: #,0
+		lineageTag: b553fa0a-8d67-57e3-8aee-3f6709e7d117
+
+	/// Tickets not resolved by 1 October 2026.
+	measure 'Open Backlog' = CALCULATE ( [Total Tickets], FactTickets[is_open] = 1 )
+		formatString: #,0
+		lineageTag: c10cce45-cbee-5b71-923d-470c24ea86fc
+
+	/// Tickets with a resolution time.
+	measure 'Resolved Tickets' = CALCULATE ( [Total Tickets], FactTickets[is_open] = 0 )
+		formatString: #,0
+		lineageTag: fd76972b-3975-5a5c-afa0-1736858d3771
+
+	/// Share of first replies inside the target. response_met is 1 or 0, so its average is a percentage.
+	measure 'Response SLA %' = AVERAGE ( FactTickets[response_met] )
+		formatString: 0.0%
+		lineageTag: 47ecbf79-3f18-5ad8-9a49-6ca95eeef45a
+
+	/// Share of resolved tickets fixed inside the target. Open tickets are blank and are ignored.
+	measure 'Resolution SLA %' = AVERAGE ( FactTickets[resolution_met] )
+		formatString: 0.0%
+		lineageTag: b7406c3e-13fe-59ae-a697-d55ba69c839c
+
+	/// Resolved tickets that missed the resolution target. Needs == because a plain = also counts blanks, which are the open tickets.
+	measure 'Breached Tickets' = CALCULATE ( [Total Tickets], FactTickets[resolution_met] == 0 )
+		formatString: #,0
+		lineageTag: 0e44e574-95fe-5f57-b67c-a737501ee862
+
+	/// Mean time to resolve.
+	measure 'MTTR (hours)' = AVERAGE ( FactTickets[resolution_hours] )
+		formatString: #,0.0
+		lineageTag: ad2fda1d-f9c2-5bb9-be9b-7f79439b14db
+
+	/// The typical ticket. Less affected by the few that drag on.
+	measure 'Median Resolution (hours)' = MEDIAN ( FactTickets[resolution_hours] )
+		formatString: #,0.0
+		lineageTag: 4f9ff85f-6579-556c-b1cb-4d4ad809738d
+
+	/// Share of resolved tickets that came back.
+	measure 'Reopen Rate' = DIVIDE ( CALCULATE ( [Total Tickets], FactTickets[reopened] = 1 ), [Resolved Tickets] )
+		formatString: 0.0%
+		lineageTag: f503ff80-c53d-5c05-8918-181ea9ff0197
+
+	/// Average survey score, 1 to 5. Not every ticket has one.
+	measure 'Avg CSAT' = AVERAGE ( FactTickets[csat] )
+		formatString: 0.00
+		lineageTag: 4b09725f-43a4-5e1b-ad87-c43515102f2a
+
+	/// Same days, one month earlier.
+	measure 'Tickets Last Month' = CALCULATE ( [Total Tickets], DATEADD ( DimDate[Date], -1, MONTH ) )
+		formatString: #,0
+		lineageTag: 54ee0f48-9be5-5d03-a187-e2f04de3f075
+
+	/// Change against the month before. Blank for July, which has no month before it, and for totals.
+	measure 'Tickets MoM %' =
+			IF (
+				HASONEVALUE ( DimDate[Month] ) && NOT ISBLANK ( [Tickets Last Month] ),
+				DIVIDE ( [Total Tickets] - [Tickets Last Month], [Tickets Last Month] )
+			)
+		formatString: +0.0%;-0.0%;0.0%
+		lineageTag: 9fd78b8f-64dc-5763-8a92-9d8423d21d7a
+
+	/// Open tickets that have used 80% to 100% of the resolution target.
+	measure 'At Risk Open' = CALCULATE ( [Total Tickets], FactTickets[risk_status] = "At risk" )
+		formatString: #,0
+		lineageTag: e54a8b81-ec67-5b36-b16d-a1c9f73fd532
+
+	/// Open tickets already past the resolution target.
+	measure 'Overdue Open' = CALCULATE ( [Total Tickets], FactTickets[risk_status] = "Overdue" )
+		formatString: #,0
+		lineageTag: 026469fe-7e10-586d-9d77-21e1b6ec0450
+
+	/// What this team or agent would score if it matched the whole desk on every priority. Takes out the effect of getting harder tickets.
+	measure 'Expected SLA %' =
+			DIVIDE (
+				SUMX (
+					VALUES ( DimPriority[Priority Code] ),
+					[Resolved Tickets]
+						* CALCULATE ( [Resolution SLA %], ALL ( DimTeam ), ALL ( DimAgent ), ALL ( FactTickets[category] ) )
+				),
+				[Resolved Tickets]
+			)
+		formatString: 0.0%
+		lineageTag: 0e49fb31-053f-5022-9ca7-332b116045c8
+
+	/// Actual minus expected, in percentage points. Priority mix cannot explain this part.
+	measure 'SLA Gap' = IF ( NOT ISBLANK ( [Resolution SLA %] ), [Resolution SLA %] - [Expected SLA %] )
+		formatString: +0.0%;-0.0%;0.0%
+		lineageTag: 3ff15745-0cea-5d5c-843a-3023be468a13
+
+	/// Bottom of the 95% range (Wilson interval).
+	measure 'SLA Low' =
+			VAR n = [Resolved Tickets]
+			VAR p = [Resolution SLA %]
+			RETURN
+				IF (
+					n > 0,
+					DIVIDE (
+						p + 1.9208 / n - 1.96 * SQRT ( p * ( 1 - p ) / n + 0.9604 / ( n * n ) ),
+						1 + 3.8416 / n
+					)
+				)
+		formatString: 0%
+		lineageTag: c451b1cb-0c78-552c-8d6a-595fe350366e
+
+	/// Top of the 95% range (Wilson interval).
+	measure 'SLA High' =
+			VAR n = [Resolved Tickets]
+			VAR p = [Resolution SLA %]
+			RETURN
+				IF (
+					n > 0,
+					DIVIDE (
+						p + 1.9208 / n + 1.96 * SQRT ( p * ( 1 - p ) / n + 0.9604 / ( n * n ) ),
+						1 + 3.8416 / n
+					)
+				)
+		formatString: 0%
+		lineageTag: c4dcb05e-a0ca-5a19-b065-9cd216e01aa2
+
+	/// SLA % if every ticket had been resolved this much faster. Uses 20% when nothing is picked.
+	measure 'What If SLA %' =
+			VAR faster = SELECTEDVALUE ( WhatIf[Faster By], 20 ) / 100
+			RETURN
+				AVERAGEX (
+					FILTER ( FactTickets, FactTickets[is_open] = 0 ),
+					IF ( FactTickets[resolution_hours] * ( 1 - faster ) <= RELATED ( DimPriority[Resolution Target] ), 1, 0 )
+				)
+		formatString: 0.0%
+		lineageTag: d9aeeaf9-6dcd-57e4-b18b-5ddedd63c258
+
+	/// Counts open tickets that are already past their target as failures.
+	measure 'SLA Counting Overdue %' =
+			DIVIDE (
+				CALCULATE ( [Total Tickets], FactTickets[resolution_met] = 1 ),
+				[Resolved Tickets] + [Overdue Open]
+			)
+		formatString: 0.0%
+		lineageTag: 4b25f749-f7ed-57e0-8caa-283c9d423714
+
+	column ticket_id
+		dataType: int64
+		formatString: 0
+		lineageTag: 0287e6dc-8373-525a-acc4-3bd971fb5983
+		summarizeBy: none
+		sourceColumn: ticket_id
+
+		annotation SummarizationSetBy = User
+
+	column created_date
+		dataType: dateTime
+		isHidden
+		formatString: dd mmm yyyy
+		lineageTag: c1e5f412-1ce0-5ca0-839c-b6178cddd4c1
+		summarizeBy: none
+		sourceColumn: created_date
+
+		annotation SummarizationSetBy = User
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column created_at
+		dataType: dateTime
+		formatString: dd mmm yyyy hh:nn
+		lineageTag: d4efbf10-bbee-5b58-b37e-976b6d74a8e9
+		summarizeBy: none
+		sourceColumn: created_at
+
+		annotation SummarizationSetBy = User
+
+	column created_hour
+		dataType: int64
+		formatString: 0
+		lineageTag: 22aaba1b-31c1-5df8-aa05-bc289b60aefb
+		summarizeBy: none
+		sourceColumn: created_hour
+
+		annotation SummarizationSetBy = User
+
+	column priority
+		dataType: string
+		isHidden
+		lineageTag: 57bf087f-e312-5170-81b2-dce4c2cb26d5
+		summarizeBy: none
+		sourceColumn: priority
+
+		annotation SummarizationSetBy = User
+
+	column team
+		dataType: string
+		isHidden
+		lineageTag: 4e6e4263-123f-5e0e-a21c-80845d926cea
+		summarizeBy: none
+		sourceColumn: team
+
+		annotation SummarizationSetBy = User
+
+	column agent_id
+		dataType: string
+		isHidden
+		lineageTag: 40c31423-57d6-5e25-ac77-136f78fae71a
+		summarizeBy: none
+		sourceColumn: agent_id
+
+		annotation SummarizationSetBy = User
+
+	column category
+		dataType: string
+		lineageTag: 8faaaf1b-c7e7-5d45-8e93-3858c0f634d3
+		summarizeBy: none
+		sourceColumn: category
+
+		annotation SummarizationSetBy = User
+
+	column channel
+		dataType: string
+		lineageTag: ce5320aa-d3d9-58c1-b8fa-c7508136c25f
+		summarizeBy: none
+		sourceColumn: channel
+
+		annotation SummarizationSetBy = User
+
+	column response_hours
+		dataType: double
+		formatString: #,0.0
+		lineageTag: 34b7a8fd-10e2-501d-bfd6-ee1032f60b84
+		summarizeBy: none
+		sourceColumn: response_hours
+
+		annotation SummarizationSetBy = User
+
+	column response_met
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: 2ed4ae60-dff6-5cdb-8921-2a9a10f7e519
+		summarizeBy: none
+		sourceColumn: response_met
+
+		annotation SummarizationSetBy = User
+
+	column resolved_at
+		dataType: dateTime
+		formatString: dd mmm yyyy hh:nn
+		lineageTag: 63f77565-17ba-5ecf-9b4e-3001bcd578ab
+		summarizeBy: none
+		sourceColumn: resolved_at
+
+		annotation SummarizationSetBy = User
+
+	column resolution_hours
+		dataType: double
+		formatString: #,0.0
+		lineageTag: 1392e337-7eb8-533b-86e9-581324e0e9ad
+		summarizeBy: none
+		sourceColumn: resolution_hours
+
+		annotation SummarizationSetBy = User
+
+	column resolution_met
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: 7fcbd35a-2cac-5456-a4e0-f57d5d7c9cd6
+		summarizeBy: none
+		sourceColumn: resolution_met
+
+		annotation SummarizationSetBy = User
+
+	column is_open
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: 446b8535-f6e7-56ba-94e9-5a10df333a5d
+		summarizeBy: none
+		sourceColumn: is_open
+
+		annotation SummarizationSetBy = User
+
+	column age_hours
+		dataType: double
+		formatString: #,0.0
+		lineageTag: 6c7a5730-cd05-54ca-ba92-f48652afd410
+		summarizeBy: none
+		sourceColumn: age_hours
+
+		annotation SummarizationSetBy = User
+
+	column sla_used
+		dataType: double
+		formatString: 0%
+		lineageTag: 2ae1393d-9dde-5186-8d3b-410fa1d8aafe
+		summarizeBy: none
+		sourceColumn: sla_used
+
+		annotation SummarizationSetBy = User
+
+	column risk_status
+		dataType: string
+		lineageTag: af78f19e-7fc3-5bbe-803a-1b488956c7cf
+		summarizeBy: none
+		sourceColumn: risk_status
+
+		annotation SummarizationSetBy = User
+
+	column age_bucket
+		dataType: string
+		lineageTag: 1ed127bd-0e91-5465-a03d-29e729ee847a
+		summarizeBy: none
+		sourceColumn: age_bucket
+		sortByColumn: age_bucket_order
+
+		annotation SummarizationSetBy = User
+
+	column age_bucket_order
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: 4bcfd39e-35f5-5a44-a437-4996be1cb472
+		summarizeBy: none
+		sourceColumn: age_bucket_order
+
+		annotation SummarizationSetBy = User
+
+	column late_by
+		dataType: string
+		lineageTag: 19bdfc73-af0b-53fb-9d7d-a68eef7d3b83
+		summarizeBy: none
+		sourceColumn: late_by
+		sortByColumn: late_by_order
+
+		annotation SummarizationSetBy = User
+
+	column late_by_order
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: 3b84bbb5-8802-59aa-9dfc-da7dcaa54c39
+		summarizeBy: none
+		sourceColumn: late_by_order
+
+		annotation SummarizationSetBy = User
+
+	column reopened
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: a8c04a89-ed05-5800-bbf9-2466f1a4d8c7
+		summarizeBy: none
+		sourceColumn: reopened
+
+		annotation SummarizationSetBy = User
+
+	column csat
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: 6830ca4d-341a-5053-87ce-20657e9baf66
+		summarizeBy: none
+		sourceColumn: csat
+
+		annotation SummarizationSetBy = User
+
+	partition FactTickets = m
+		mode: import
+		source =
+				let
+					Source = Csv.Document(File.Contents(DataFolder & "\fact_tickets.csv"), [Delimiter = ",", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),
+					Headers = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
+					Blanks = Table.ReplaceValue(Headers, "", null, Replacer.ReplaceValue, Table.ColumnNames(Headers)),
+					Typed = Table.TransformColumnTypes(Blanks, {
+						{"ticket_id", Int64.Type},
+						{"created_date", type date},
+						{"created_at", type datetime},
+						{"created_hour", Int64.Type},
+						{"priority", type text},
+						{"team", type text},
+						{"agent_id", type text},
+						{"category", type text},
+						{"channel", type text},
+						{"response_hours", type number},
+						{"response_met", Int64.Type},
+						{"resolved_at", type datetime},
+						{"resolution_hours", type number},
+						{"resolution_met", Int64.Type},
+						{"is_open", Int64.Type},
+						{"age_hours", type number},
+						{"sla_used", type number},
+						{"risk_status", type text},
+						{"age_bucket", type text},
+						{"age_bucket_order", Int64.Type},
+						{"late_by", type text},
+						{"late_by_order", Int64.Type},
+						{"reopened", Int64.Type},
+						{"csat", Int64.Type}
+					}, "en-US")
+				in
+					Typed
+
+	annotation PBI_ResultType = Table
+

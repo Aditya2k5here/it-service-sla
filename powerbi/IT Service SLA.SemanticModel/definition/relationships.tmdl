@@ -1,0 +1,15 @@
+relationship 43e31a59-663f-5b03-a902-98dc39901bb5
+	fromColumn: FactTickets.created_date
+	toColumn: DimDate.Date
+
+relationship 3e4d58e7-219f-5e43-92b3-a6eeb45ee11c
+	fromColumn: FactTickets.team
+	toColumn: DimTeam.Team
+
+relationship fd1ff29a-4897-55da-8ace-446eafb23045
+	fromColumn: FactTickets.priority
+	toColumn: DimPriority.'Priority Code'
+
+relationship 0eb37008-71e3-59ff-969c-cdf9c298d22b
+	fromColumn: FactTickets.agent_id
+	toColumn: DimAgent.Agent

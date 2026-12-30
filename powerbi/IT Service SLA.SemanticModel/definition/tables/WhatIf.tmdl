@@ -1,0 +1,22 @@
+/// Choices for the what if slicer.
+table WhatIf
+	lineageTag: 92c0ec3c-11f4-5225-8e92-c2ca888ad355
+
+	column 'Faster By'
+		dataType: int64
+		formatString: 0"% faster"
+		lineageTag: 5376df74-de8f-5865-9a85-6616c376f059
+		summarizeBy: none
+		sourceColumn: [Value]
+
+		extendedProperty ParameterMetadata =
+				{
+				  "version": 0
+				}
+
+		annotation SummarizationSetBy = User
+
+	partition WhatIf = calculated
+		mode: import
+		source = GENERATESERIES ( 0, 50, 5 )
+
